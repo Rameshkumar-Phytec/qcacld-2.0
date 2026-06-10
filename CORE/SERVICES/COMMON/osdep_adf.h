@@ -61,7 +61,18 @@
 #include <adf_nbuf.h>
 #include <sys/queue.h>
 
+#include <linux/string.h>
 #include <linux/if_vlan.h>
+
+#ifndef PDE_DATA
+#define PDE_DATA(inode) pde_data(inode)
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+#ifndef netif_rx_ni
+#define netif_rx_ni netif_rx
+#endif
+#endif
 
 #include "if_upperproto.h"
 #include "ah_osdep.h"
@@ -85,6 +96,25 @@
 #endif /* ATH_DEBUG */
 
 #define OS_LOG_DBGPRINT(_xfmt, ...)
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+static inline size_t adf_strlcpy(char *dst, const char *src, size_t size)
+{
+    size_t src_len = strlen(src);
+    size_t copy_len;
+
+    if (!size)
+        return src_len;
+
+    copy_len = src_len < (size - 1) ? src_len : (size - 1);
+    memcpy(dst, src, copy_len);
+    dst[copy_len] = '\0';
+
+    return src_len;
+}
+
+#define strlcpy adf_strlcpy
+#endif
 
 #ifdef AR9100
 /*
