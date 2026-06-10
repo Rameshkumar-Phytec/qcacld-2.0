@@ -1234,7 +1234,11 @@ hdd_SendUpdateBeaconIEsEvent(hdd_adapter_t *pAdapter,
     }
     vos_mem_zero(buff, IW_CUSTOM_MAX);
 
-    strLen = strlcpy(buff,"BEACONIEs=", IW_CUSTOM_MAX);
+    strLen = strscpy(buff, "BEACONIEs=", IW_CUSTOM_MAX);
+    if (strLen < 0) {
+        vos_mem_free(buff);
+        return;
+    }
     currentLen = strLen + 1;
 
     totalIeLen = pCsrRoamInfo->nBeaconLength - BEACON_FRAME_IES_OFFSET;
@@ -2155,7 +2159,7 @@ static void hdd_send_roamed_ind(struct net_device *dev,
 {
 	struct cfg80211_roam_info info = {0};
 
-	info.bss = bss;
+    info.links[0].bss = bss;
 	info.req_ie = req_ie;
 	info.req_ie_len = req_ie_len;
 	info.resp_ie = resp_ie;
@@ -6459,7 +6463,7 @@ static int __iw_get_ap_address(struct net_device *dev,
     }
     else
     {
-        memset(wrqu->ap_addr.sa_data,0,sizeof(wrqu->ap_addr.sa_data));
+        memset(wrqu->ap_addr.sa_data, 0, ETH_ALEN);
     }
     EXIT();
     return 0;
