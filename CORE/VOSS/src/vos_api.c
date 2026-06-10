@@ -953,14 +953,13 @@ VOS_STATUS vos_preStart( v_CONTEXT_t vosContext )
    vos_event_reset(&gpVosContext->wdaCompleteEvent);
 
 
-   /*call WDA pre start*/
+    /*call WDA pre start*/
    vStatus = WDA_preStart(gpVosContext);
    if (!VOS_IS_STATUS_SUCCESS(vStatus))
    {
       VOS_TRACE(VOS_MODULE_ID_SYS, VOS_TRACE_LEVEL_FATAL,
              "Failed to WDA prestart");
       ccmStop(gpVosContext->pMACContext);
-      VOS_ASSERT(0);
       return VOS_STATUS_E_FAILURE;
    }
 
@@ -984,7 +983,6 @@ VOS_STATUS vos_preStart( v_CONTEXT_t vosContext )
       wlan_sys_probe();
 
       ccmStop(gpVosContext->pMACContext);
-      VOS_ASSERT( 0 );
       return VOS_STATUS_E_FAILURE;
    }
 
@@ -994,7 +992,6 @@ VOS_STATUS vos_preStart( v_CONTEXT_t vosContext )
       VOS_TRACE(VOS_MODULE_ID_SYS, VOS_TRACE_LEVEL_FATAL,
                "Failed to Start HTC");
       ccmStop(gpVosContext->pMACContext);
-      VOS_ASSERT( 0 );
       return VOS_STATUS_E_FAILURE;
    }
    vStatus = wma_wait_for_ready_event(gpVosContext->pWDAContext);
@@ -1005,7 +1002,6 @@ VOS_STATUS vos_preStart( v_CONTEXT_t vosContext )
       HTCSetTargetToSleep(scn);
       ccmStop(gpVosContext->pMACContext);
       HTCStop(gpVosContext->htc_ctx);
-      VOS_ASSERT( 0 );
       return VOS_STATUS_E_FAILURE;
    }
 
