@@ -316,10 +316,20 @@ hif_usb_probe(struct usb_interface *interface, const struct usb_device_id *id)
 
 	crash_dump_init(ol_sc);
 
-	if ((usb_control_msg(pdev, usb_sndctrlpipe(pdev, 0),
-			     USB_REQ_SET_CONFIGURATION, 0, 1, 0, NULL, 0,
-			     HZ)) < 0) {
-		pr_info("%s[%d]\n\r", __func__, __LINE__);
+	/* Only send SET_CONFIGURATION if the device is in bootloader/ROM mode
+	 * (bcdDevice < 0x0300). When bcdDevice >= 0x0300 the firmware is
+	 * already running; sending SET_CONFIGURATION causes a USB re-enumeration
+	 * that kills the current probe and triggers a redundant second probe. */
+	if (le16_to_cpu(pdev->descriptor.bcdDevice) < 0x0300) {
+		if ((usb_control_msg(pdev, usb_sndctrlpipe(pdev, 0),
+				     USB_REQ_SET_CONFIGURATION, 0, 1, 0, NULL, 0,
+				     HZ)) < 0) {
+			pr_info("%s[%d]\n\r", __func__, __LINE__);
+			ret = -ENODEV;
+			goto err_attach;
+		}
+		/* Wait for device to re-enumerate after configuration switch */
+		msleep(DELAY_FOR_TARGET_READY);
 	}
 	usb_set_interface(pdev, 0, 0);
 	/* disable lpm to avoid usb2.0 probe timeout */
@@ -359,7 +369,10 @@ hif_usb_probe(struct usb_interface *interface, const struct usb_device_id *id)
 
 err_config:
 	hif_deinit_adf_ctx(ol_sc);
-	HIFDiagWriteCOLDRESET(sc->hif_device);
+	if (sc->hif_device == NULL || HIFDiagWriteCOLDRESET(sc->hif_device) != A_OK) {
+		pr_err("%s: COLDRESET failed. Queuing USB reset.\n", __func__);
+		usb_queue_reset_device(interface);
+	}
 	A_FREE(ol_sc);
 err_attach:
 	ret = -EIO;
@@ -375,11 +388,20 @@ err_alloc:
 static inline void hif_diag_write_reset_type(struct hif_usb_softc *sc)
 {
 	struct ol_softc *scn = sc->ol_sc;
+	A_STATUS status;
 
-	if (scn->enable_usb_warm_reset)
-		HIFDiagWriteWARMRESET(sc->interface, 0, 0);
-	else /* do cold reset */
-		HIFDiagWriteCOLDRESET(sc->hif_device);
+	if (scn->enable_usb_warm_reset) {
+		status = HIFDiagWriteWARMRESET(sc->interface, 0, 0);
+		if (status != A_OK) {
+			pr_err("%s: WARMRESET failed, status %d. Queuing USB reset.\n", __func__, status);
+			usb_queue_reset_device(sc->interface);
+		}
+	} else { /* do cold reset */
+		if (sc->hif_device == NULL || HIFDiagWriteCOLDRESET(sc->hif_device) != A_OK) {
+			pr_err("%s: COLDRESET failed. Queuing USB reset.\n", __func__);
+			usb_queue_reset_device(sc->interface);
+		}
+	}
 }
 
 /*
@@ -400,7 +422,10 @@ static inline int hif_usb_warm_reset_flag(struct ol_softc *scn, int set)
 #else
 static inline void hif_diag_write_reset_type(struct hif_usb_softc *sc)
 {
-	HIFDiagWriteCOLDRESET(sc->hif_device);
+	if (sc->hif_device == NULL || HIFDiagWriteCOLDRESET(sc->hif_device) != A_OK) {
+		pr_err("%s: COLDRESET failed. Queuing USB reset.\n", __func__);
+		usb_queue_reset_device(sc->interface);
+	}
 }
 
 static inline int hif_usb_warm_reset_flag(struct ol_softc *scn, int set)

@@ -99,7 +99,7 @@ int notifyDeviceInsertedHandler(void *hHIF)
 	AR_DEBUG_PRINTF(ATH_DEBUG_TRC, ("+%s\n", __func__));
 	osDrvcallback.deviceInsertedHandler(osDrvcallback.context, hHIF);
 	AR_DEBUG_PRINTF(ATH_DEBUG_TRC, ("-%s\n", __func__));
-	complete_and_exit(NULL, 0);
+	kthread_complete_and_exit(NULL, 0);
 	return 0;
 }
 
@@ -110,7 +110,7 @@ int notifyDeviceSurprisedRemovedHandler(void *context)
 	AR_DEBUG_PRINTF(ATH_DEBUG_TRC, ("+%s\n", __func__));
 	osDrvcallback.deviceRemovedHandler(device->claimed_context, device);
 	AR_DEBUG_PRINTF(ATH_DEBUG_TRC, ("-%s\n", __func__));
-	complete_and_exit(NULL, 0);
+	kthread_complete_and_exit(NULL, 0);
 	return 0;
 }
 
@@ -426,7 +426,7 @@ void HIFPostInit(HIF_DEVICE *hifDevice, void *unused,
 {
 	HIF_DEVICE_USB *device = (HIF_DEVICE_USB *) hifDevice;
 
-	A_MEMCPY(&device->htcCallbacks.Context, callbacks,
+	A_MEMCPY(&device->htcCallbacks, callbacks,
 		 sizeof(MSG_BASED_HIF_CALLBACKS));
 }
 
