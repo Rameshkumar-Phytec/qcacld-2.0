@@ -19534,7 +19534,11 @@ static int wlan_hdd_cfg80211_del_beacon(struct wiphy *wiphy,
  * Return: zero for success non-zero for failure
  */
 static int wlan_hdd_cfg80211_stop_ap(struct wiphy *wiphy,
-					struct net_device *dev)
+					struct net_device *dev
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 2))
+					, unsigned int link_id
+#endif
+					)
 {
 	int ret;
 
@@ -20009,6 +20013,18 @@ static int __wlan_hdd_cfg80211_change_beacon(struct wiphy *wiphy,
  */
 static int wlan_hdd_cfg80211_change_beacon(struct wiphy *wiphy,
 					struct net_device *dev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 7, 0))
+					struct cfg80211_ap_update *params)
+{
+	int ret;
+
+	vos_ssr_protect(__func__);
+	ret = __wlan_hdd_cfg80211_change_beacon(wiphy, dev, &params->beacon);
+	vos_ssr_unprotect(__func__);
+
+	return ret;
+}
+#else
 					struct cfg80211_beacon_data *params)
 {
 	int ret;
@@ -20019,6 +20035,7 @@ static int wlan_hdd_cfg80211_change_beacon(struct wiphy *wiphy,
 
 	return ret;
 }
+#endif
 
 static int __wlan_hdd_cfg80211_change_bss (struct wiphy *wiphy,
                                       struct net_device *dev,
@@ -20294,11 +20311,16 @@ static int __wlan_hdd_cfg80211_change_iface(struct wiphy *wiphy,
                 (pConfig->apRandomBssidEnabled)) {
                 /* To meet Android requirements create a randomized
                    MAC address of the form 02:1A:11:Fx:xx:xx */
-                get_random_bytes(&ndev->dev_addr[3], 3);
-                ndev->dev_addr[0] = 0x02;
-                ndev->dev_addr[1] = 0x1A;
-                ndev->dev_addr[2] = 0x11;
-                ndev->dev_addr[3] |= 0xF0;
+                {
+                    u8 random_addr[ETH_ALEN];
+                    memcpy(random_addr, ndev->dev_addr, ETH_ALEN);
+                    get_random_bytes(&random_addr[3], 3);
+                    random_addr[0] = 0x02;
+                    random_addr[1] = 0x1A;
+                    random_addr[2] = 0x11;
+                    random_addr[3] |= 0xF0;
+                    dev_addr_set(ndev, random_addr);
+                }
                 memcpy(pAdapter->macAddressCurrent.bytes, ndev->dev_addr,
                        VOS_MAC_ADDR_SIZE);
                 pr_info("wlan: Generated HotSpot BSSID "MAC_ADDRESS_STR"\n",
@@ -20912,12 +20934,12 @@ static int __wlan_hdd_change_station(struct wiphy *wiphy,
                 vos_mem_copy(StaParams.extn_capability, params->ext_capab,
                              params->ext_capab_len);
 
-            if (NULL != params->ht_capa) {
+            if (NULL != params->link_sta_params.ht_capa) {
                 StaParams.htcap_present = 1;
-                vos_mem_copy(&StaParams.HTCap, params->ht_capa, sizeof(tSirHTCap));
+                vos_mem_copy(&StaParams.HTCap, params->link_sta_params.ht_capa, sizeof(tSirHTCap));
             }
 
-            StaParams.supported_rates_len = params->supported_rates_len;
+            StaParams.supported_rates_len = params->link_sta_params.supported_rates_len;
 
             /*
              * Note : The Maximum sizeof supported_rates sent by the Supplicant
@@ -20933,7 +20955,7 @@ static int __wlan_hdd_change_station(struct wiphy *wiphy,
 
             if (0 != StaParams.supported_rates_len) {
                 int i = 0;
-                vos_mem_copy(StaParams.supported_rates, params->supported_rates,
+                vos_mem_copy(StaParams.supported_rates, params->link_sta_params.supported_rates,
                              StaParams.supported_rates_len);
                 VOS_TRACE( VOS_MODULE_ID_HDD, VOS_TRACE_LEVEL_INFO,
                            "Supported Rates with Length %d", StaParams.supported_rates_len);
@@ -20942,9 +20964,9 @@ static int __wlan_hdd_change_station(struct wiphy *wiphy,
                                "[%d]: %0x", i, StaParams.supported_rates[i]);
             }
 
-            if (NULL != params->vht_capa) {
+            if (NULL != params->link_sta_params.vht_capa) {
                 StaParams.vhtcap_present = 1;
-                vos_mem_copy(&StaParams.VHTCap, params->vht_capa, sizeof(tSirVHTCap));
+                vos_mem_copy(&StaParams.VHTCap, params->link_sta_params.vht_capa, sizeof(tSirVHTCap));
             }
 
             if (0 != params->ext_capab_len ) {
@@ -20959,7 +20981,7 @@ static int __wlan_hdd_change_station(struct wiphy *wiphy,
             }
 
             if (pHddCtx->cfg_ini->fEnableTDLSWmmMode &&
-                (params->ht_capa || params->vht_capa ||
+                (params->link_sta_params.ht_capa || params->link_sta_params.vht_capa ||
                 (params->sta_flags_set & BIT(NL80211_STA_FLAG_WME))))
                 is_qos_wmm_sta = true;
 
@@ -21384,6 +21406,9 @@ static int __wlan_hdd_cfg80211_add_key( struct wiphy *wiphy,
 
 static int wlan_hdd_cfg80211_add_key( struct wiphy *wiphy,
                                       struct net_device *ndev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 20, 0))
+                                      int link_id,
+#endif
                                       u8 key_index, bool pairwise,
                                       const u8 *mac_addr,
                                       struct key_params *params
@@ -21478,6 +21503,9 @@ static int __wlan_hdd_cfg80211_get_key(
 static int wlan_hdd_cfg80211_get_key(
                         struct wiphy *wiphy,
                         struct net_device *ndev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 20, 0))
+                        int link_id,
+#endif
                         u8 key_index, bool pairwise,
                         const u8 *mac_addr, void *cookie,
                         void (*callback)(void *cookie, struct key_params*)
@@ -21622,6 +21650,9 @@ static int __wlan_hdd_cfg80211_del_key(struct wiphy *wiphy,
  */
 static int wlan_hdd_cfg80211_del_key(struct wiphy *wiphy,
 					struct net_device *dev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 20, 0))
+					int link_id,
+#endif
 					u8 key_index,
 					bool pairwise, const u8 *mac_addr)
 {
@@ -21757,6 +21788,9 @@ static int __wlan_hdd_cfg80211_set_default_key( struct wiphy *wiphy,
 
 static int wlan_hdd_cfg80211_set_default_key( struct wiphy *wiphy,
                                               struct net_device *ndev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 20, 0))
+                                              int link_id,
+#endif
                                               u8 key_index,
                                               bool unicast, bool multicast)
 {
@@ -25221,7 +25255,11 @@ static int __wlan_hdd_cfg80211_connect( struct wiphy *wiphy,
                             req->bssid, req->ssid,
                             req->ssid_len);
                 if (bss) {
-                    cfg80211_assoc_timeout(ndev, bss);
+                    struct cfg80211_assoc_failure failure = {
+                        .bss = { bss },
+                        .timeout = true,
+                    };
+                    cfg80211_assoc_failure(ndev, &failure);
                     return -ETIMEDOUT;
                 }
             }
@@ -28083,6 +28121,9 @@ static int __wlan_hdd_set_default_mgmt_key(struct wiphy *wiphy,
  */
 static int wlan_hdd_set_default_mgmt_key(struct wiphy *wiphy,
 					   struct net_device *netdev,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 20, 0))
+					   int link_id,
+#endif
 					   u8 key_index)
 {
 	int ret;
@@ -29550,7 +29591,15 @@ static int __wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
                                        u16 status_code, u32 peer_capability,
                                        const u8 *buf, size_t len)
 #else /* TDLS_MGMT_VERSION2 */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+static int __wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
+                                       struct net_device *dev,
+                                       const u8 *peer, int link_id,
+                                       u8 action_code,
+                                       u8 dialog_token, u16 status_code,
+                                       u32 peer_capability, bool initiator,
+                                       const u8 *buf, size_t len)
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
 static int __wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
                                        struct net_device *dev,
                                        const u8 *peer, u8 action_code,
@@ -29932,7 +29981,15 @@ static int wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
 					u16 status_code, u32 peer_capability,
 					const u8 *buf, size_t len)
 #else /* TDLS_MGMT_VERSION2 */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+static int wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
+					struct net_device *dev,
+					const u8 *peer, int link_id,
+					u8 action_code,
+					u8 dialog_token, u16 status_code,
+					u32 peer_capability, bool initiator,
+					const u8 *buf, size_t len)
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
 static int wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
 					struct net_device *dev,
 					const u8 *peer, u8 action_code,
@@ -29971,7 +30028,12 @@ static int wlan_hdd_cfg80211_tdls_mgmt(struct wiphy *wiphy,
 						dialog_token, status_code,
 						peer_capability, buf, len);
 #else /* TDLS_MGMT_VERSION2 */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+	ret = __wlan_hdd_cfg80211_tdls_mgmt(wiphy, dev, peer, link_id,
+					action_code, dialog_token, status_code,
+					peer_capability, initiator,
+					buf, len);
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)) || defined(WITH_BACKPORTS)
 	ret = __wlan_hdd_cfg80211_tdls_mgmt(wiphy, dev, peer, action_code,
 					dialog_token, status_code,
 					peer_capability, initiator,
@@ -30513,7 +30575,10 @@ int wlan_hdd_cfg80211_send_tdls_discover_req(struct wiphy *wiphy,
     return wlan_hdd_cfg80211_tdls_mgmt(wiphy, dev, peer,
                             WLAN_TDLS_DISCOVERY_REQUEST, 1, 0, 0, NULL, 0);
 #else
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,17,0)) || defined(WITH_BACKPORTS)
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+    return wlan_hdd_cfg80211_tdls_mgmt(wiphy, dev, peer, 0,
+                            WLAN_TDLS_DISCOVERY_REQUEST, 1, 0, 0, 0, NULL, 0);
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3,17,0)) || defined(WITH_BACKPORTS)
     return wlan_hdd_cfg80211_tdls_mgmt(wiphy, dev, peer,
                             WLAN_TDLS_DISCOVERY_REQUEST, 1, 0, 0, 0, NULL, 0);
 #elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3,16,0))
