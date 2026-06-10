@@ -632,7 +632,10 @@ static int send_filled_buffers_to_user(void)
 
 		wnl = (tAniNlHdr *) nlh;
 		wnl->radio = plog_msg->radio;
-		memcpy(&wnl->wmsg, plog_msg->logbuf,
+		/* Use offset calculation to suppress kernel hardened-memcpy
+		 * field-spanning warning: the skb payload is intentionally
+		 * larger than tAniNlHdr.wmsg (which is just the header). */
+		memcpy((char *)wnl + offsetof(tAniNlHdr, wmsg), plog_msg->logbuf,
 				plog_msg->filled_length +
 				sizeof(tAniHdr));
 
@@ -793,7 +796,7 @@ static int wlan_logging_thread(void *Arg)
 	}
 
 
-	complete_and_exit(&gwlan_logging.shutdown_comp, 0);
+	kthread_complete_and_exit(&gwlan_logging.shutdown_comp, 0);
 
 	return 0;
 }
