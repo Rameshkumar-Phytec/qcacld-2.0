@@ -995,6 +995,7 @@ void vos_wdthread_init_timer_work(void *callbackptr)
 	adf_os_spinlock_init(&context->wdthread_work_lock);
 	INIT_LIST_HEAD(&context->wdthread_timer_work_list);
 	vos_init_work(&context->wdthread_work, callbackptr);
+	context->wdthread_work_initialized = true;
 }
 
 /**
@@ -1014,7 +1015,10 @@ void vos_wdthread_flush_timer_work()
 		return;
 	}
 
-	vos_flush_work(&context->wdthread_work);
+	if (context->wdthread_work_initialized) {
+		vos_flush_work(&context->wdthread_work);
+		context->wdthread_work_initialized = false;
+	}
 }
 
 /**

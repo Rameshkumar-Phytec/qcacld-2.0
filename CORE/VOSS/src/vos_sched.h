@@ -417,6 +417,7 @@ typedef struct _VosContextType
    struct list_head wdthread_timer_work_list;
    struct work_struct wdthread_work;
    adf_os_spinlock_t wdthread_work_lock;
+   bool wdthread_work_initialized;
    bool is_closed;
 } VosContextType, *pVosContextType;
 
